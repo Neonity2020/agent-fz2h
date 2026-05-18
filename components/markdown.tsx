@@ -27,6 +27,15 @@ export function rehypeWrapWords() {
       if (node.type === 'element' && node.tagName === 'pre') return 'skip';
       if (node.type !== 'text' || !parent || index === undefined) return;
 
+      if (
+        parent.type === 'element' &&
+        'tagName' in parent &&
+        typeof parent.tagName === 'string' &&
+        ['table', 'thead', 'tbody', 'tfoot', 'tr', 'colgroup', 'col', 'ul', 'ol', 'dl'].includes(parent.tagName)
+      ) {
+        return;
+      }
+
       const words = node.value.split(/(?=\s)/);
 
       // Create new span nodes for each word and whitespace

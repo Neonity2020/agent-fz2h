@@ -5,10 +5,18 @@ import { AISearch, AISearchPanel, AISearchTrigger } from '@/components/ai/search
 import { MessageCircleIcon } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { buttonVariants } from 'fumadocs-ui/components/ui/button';
+import type { ReactNode } from 'react';
 
-export default function Layout({ children }: LayoutProps<'/docs'>) {
+export default async function Layout({
+  children,
+  params,
+}: {
+  children: ReactNode;
+  params: Promise<{ lang: string }>;
+}) {
+  const { lang } = await params;
   return (
-    <DocsLayout tree={source.getPageTree()} {...baseOptions()}>
+    <DocsLayout tree={source.getPageTree(lang)} {...baseOptions()}>
       <AISearch>
         <AISearchPanel />
         <AISearchTrigger
@@ -24,7 +32,6 @@ export default function Layout({ children }: LayoutProps<'/docs'>) {
           Ask AI
         </AISearchTrigger>
       </AISearch>
-
 
       {children}
     </DocsLayout>

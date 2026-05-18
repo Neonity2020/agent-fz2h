@@ -1,0 +1,47 @@
+---
+title: 主题配置与切换
+description: 了解如何切换主题、启用深色模式，以及在 Tailwind CSS v4 环境下完全自定义文档的视觉外观。
+---
+
+欢迎来到主题配置指南！本项目利用 [Tailwind CSS v4](https://tailwindcss.com/) 和 [Fumadocs UI](https://fumadocs.dev/) 提供了强大且高度可定制的样式系统。
+
+## 切换内置预设主题
+
+Fumadocs 提供了许多非常惊艳的内置主题预设。我们当前使用的是 **Catppuccin**（马卡龙猫咪色）预设，它能提供极其柔和、温暖且极具质感的视觉体验。
+
+如果需要更改主题预设，您只需修改 `app/global.css` 文件。将其中的预设导入替换为您想要的任何官方主题（例如 `ocean` 海洋蓝，`dusk` 黄昏暗色，`neutral` 默认中性色等）。
+
+```css title="app/global.css"
+@import 'tailwindcss';
+/* 在此切换为您喜欢的预设 */
+@import 'fumadocs-ui/css/catppuccin.css';
+@import 'fumadocs-ui/css/preset.css';
+```
+
+## Tailwind v4 下的深色模式适配
+
+Fumadocs 底层依赖于 `next-themes` 来实现浅色和深色模式之间的无缝切换（通过在 HTML 根节点切换 `.dark` 类名）。
+
+由于 Tailwind CSS v4 是完全基于 CSS 驱动的，并且移除了旧版的 `tailwind.config.js` 配置文件，因此您**必须在 CSS 中显式声明**自定义的 dark 变体。只有这样，Tailwind 才能在切换深色模式时正确识别并应用所有的 `dark:` 工具类样式。
+
+```css title="app/global.css"
+/* 在 Tailwind v4 中显式激活深色模式变体规则 */
+@custom-variant dark (&:where(.dark, .dark *));
+```
+
+## React 19 Hydration 补丁
+
+如果您在开发模式下查看控制台，可能会注意到我们在根布局中引入了一个特殊的 `<ThemePatch />` 客户端组件。
+
+在 **React 19** 和 Next.js 16 中，直接在组件树中渲染原始的 `<script>` 标签（`next-themes` 正是利用这种方式来防止主题切换时的 FOUC 闪屏问题）会触发严格的 Hydration 警告。为了保持极其干净的开发体验而不牺牲任何核心功能，我们在客户端优雅地拦截并过滤了这个误报的 `console.error`。
+
+```tsx title="components/theme-patch.tsx"
+'use client';
+
+// 拦截并隐藏 Next.js 16/React 19 的误报 script 警告
+if (typeof window !== 'undefined' && process.env.NODE_ENV === 'development') {
+  // 拦截逻辑...
+}
+```
+
+该补丁在生产环境中完全不可见，它不仅保证了您的开发控制台清爽整洁，更确保了您的深色模式切换如闪电般迅速且稳定！

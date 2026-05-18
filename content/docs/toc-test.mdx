@@ -1,0 +1,95 @@
+---
+title: TOC Clerk Style Test Page
+description: A comprehensive test page featuring multi-level headings to demonstrate and test the Clerk-style Table of Contents (TOC) layout in Fumadocs.
+---
+
+Welcome to the TOC Clerk-style test page! This page features multiple levels of headings to show off the visual hierarchy, clean lines, and active tracking state of the Clerk-style Table of Contents.
+
+## Getting Started
+
+Let's begin by understanding what the Clerk-style Table of Contents is and how it represents hierarchies.
+
+### What is Clerk Style?
+
+The Clerk-style TOC is inspired by the documentation design of Clerk.com. It is characterized by:
+- **Minimalist Typography**: Small, elegant fonts with subtle coloring.
+- **Sleek Accent Lines**: A clean vertical line on the left of the active link to show the current reading position.
+- **Smooth Transition States**: Smooth opacity changes as you scroll between different sections.
+- **Clear Indentation**: Progressive padding that visually distinguishes `h2`, `h3`, and deeper headings.
+
+### Why choose Clerk Style?
+
+Using a Clerk-style TOC makes long documents significantly easier to navigate:
+1. **Focus**: Less distracting than bold borders or heavy background fills.
+2. **Elegance**: A clean layout that looks modern and matches professional developer tools.
+3. **Clarity**: Subtle spacing highlights the current section clearly.
+
+---
+
+## Configuration & Usage
+
+Here is how you can set up and customize the TOC inside your Fumadocs application.
+
+### Basic Setup
+
+To enable it, set the `tableOfContent` property in the `<DocsPage>` layout component:
+
+```tsx
+import { DocsPage } from 'fumadocs-ui/layouts/docs/page';
+
+export default function Page({ page }) {
+  return (
+    <DocsPage
+      toc={page.data.toc}
+      tableOfContent={{ style: 'clerk' }}
+    >
+      {/* Page Content */}
+    </DocsPage>
+  );
+}
+```
+
+### Advanced Customization
+
+Fumadocs supports additional parameters for the Table of Contents.
+
+#### Single-Page Mode
+You can restrict the TOC to only show on larger screens by adjusting responsive breakpoints.
+
+#### Scroll Container Spacing
+Adjust offset margins to control when active highlight states trigger during scrolling.
+
+---
+
+## Interactive Components
+
+Let's show a few built-in components alongside the TOC to see how it integrates with other UI blocks.
+
+### Cards Showcase
+
+Here is a grid of helpful links related to Next.js and Fumadocs:
+
+<Cards>
+  <Card title="Learn more about Next.js" href="https://nextjs.org/docs" description="Explore Next.js features and API details." />
+  <Card title="Learn more about Fumadocs" href="https://fumadocs.dev" description="Take a look at the official Fumadocs documentation." />
+</Cards>
+
+### Code block highlights
+
+Here is how we verify that code block highlights look great alongside our layout:
+
+```javascript
+// Simple helper to log current layout status
+function checkTOCStyle() {
+  const tocStyle = 'clerk';
+  console.log(`TOC Style is configured to: ${tocStyle}`);
+  return true;
+}
+checkTOCStyle();
+```
+
+---
+
+## Conclusion
+
+This concludes our tour of the Clerk-style Table of Contents test. Scroll up and down on this page to observe how the active states on the right side highlight and track your position dynamically!

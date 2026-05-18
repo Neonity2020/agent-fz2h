@@ -1,0 +1,47 @@
+---
+title: Theme Configuration
+description: Learn how to switch themes, enable dark mode, and customize your documentation's appearance using Tailwind CSS v4.
+---
+
+Welcome to the Theme Configuration guide! This project uses [Tailwind CSS v4](https://tailwindcss.com/) and [Fumadocs UI](https://fumadocs.dev/) to power its highly customizable styling system.
+
+## Changing Presets
+
+Fumadocs provides multiple gorgeous built-in themes. We are currently using the **Catppuccin** preset for a soft, pastel, and warm appearance.
+
+To change the theme preset, modify your `app/global.css` file. Replace the imported preset with one of the many available options (e.g., `ocean`, `dusk`, `neutral`, `ruby`).
+
+```css title="app/global.css"
+@import 'tailwindcss';
+/* Switch to your desired preset here */
+@import 'fumadocs-ui/css/catppuccin.css';
+@import 'fumadocs-ui/css/preset.css';
+```
+
+## Dark Mode in Tailwind v4
+
+Fumadocs utilizes `next-themes` to handle seamless transitions between Light and Dark modes.
+
+Because Tailwind CSS v4 is purely CSS-driven and removes the old `tailwind.config.js` file, you **must explicitly declare** the custom dark variant in your CSS. This allows Tailwind to correctly apply `dark:` utility classes whenever the `.dark` class is toggled on the HTML element by the theme switcher.
+
+```css title="app/global.css"
+/* Enable standard dark mode toggling in Tailwind v4 */
+@custom-variant dark (&:where(.dark, .dark *));
+```
+
+## React 19 Hydration Patch
+
+If you are inspecting the development console, you might wonder why we have a custom `<ThemePatch />` component in our layout.
+
+In **React 19**, placing raw `<script>` tags directly into component trees (which `next-themes` does to prevent the "Flash of Unstyled Content" or FOUC) triggers a strict hydration warning in development mode. To keep our development experience clean without sacrificing functionality, we elegantly patch `console.error` on the client side just for this false-positive warning.
+
+```tsx title="components/theme-patch.tsx"
+'use client';
+
+// Suppresses the Next.js 16/React 19 script warning
+if (typeof window !== 'undefined' && process.env.NODE_ENV === 'development') {
+  // Patch implementation...
+}
+```
+
+This patch is completely invisible in production and ensures your dark mode toggles remain lightning-fast and error-free!

@@ -1,0 +1,95 @@
+---
+title: TOC Clerk 风格测试页面
+description: 包含多级标题的全面测试页面，用于演示和测试 Fumadocs 中的 Clerk 风格目录（Table of Contents，简称 TOC）布局。
+---
+
+欢迎来到 TOC Clerk 风格测试页面！此页面包含多级标题，用于展示 Clerk 风格目录的视觉层级、简洁线条以及活动状态跟踪。
+
+## 快速开始
+
+让我们先来了解什么是 Clerk 风格目录，以及它是如何表现内容层级的。
+
+### 什么是 Clerk 风格？
+
+Clerk 风格目录的灵感源自 Clerk.com 官方文档的设计，具有以下鲜明特点：
+- **极简排版**：精致的小字号配以柔和的文字颜色。
+- **优雅的指示线**：在当前活动链接的左侧显示一条精美的垂直指示线，指引当前的阅读位置。
+- **平滑的渐变过渡**：当在不同区域之间滚动时，文字透明度会平滑过渡。
+- **清晰的缩进**：渐进式内边距设计，清晰区分 `h2`、`h3` 和更深层级的标题。
+
+### 为什么选择 Clerk 风格？
+
+使用 Clerk 风格目录可以大幅提升长文档的阅读体验：
+1. **聚焦**：相比于粗重的边框或深色的背景填充，它的干扰性极小。
+2. **高雅**：布局简洁现代，完美契合专业级开发者工具的设计。
+3. **清晰**：精细的间距对比，能够清晰地标示出当前正在阅读的板块。
+
+---
+
+## 配置与使用
+
+以下是您如何在 Fumadocs 应用程序中设置和自定义 TOC 的方法。
+
+### 基础设置
+
+要启用 Clerk 风格目录，只需在 `<DocsPage>` 布局组件中设置 `tableOfContent` 属性即可：
+
+```tsx
+import { DocsPage } from 'fumadocs-ui/layouts/docs/page';
+
+export default function Page({ page }) {
+  return (
+    <DocsPage
+      toc={page.data.toc}
+      tableOfContent={{ style: 'clerk' }}
+    >
+      {/* 页面内容 */}
+    </DocsPage>
+  );
+}
+```
+
+### 高级自定义
+
+Fumadocs 支持对目录进行更高级的自定义配置。
+
+#### 单页模式
+您可以调整响应式断点，限制目录仅在宽屏设备上显示。
+
+#### 滚动容器间距
+微调偏移量（offset margin）以精确控制在滚动页面时激活高亮状态的触发位置。
+
+---
+
+## 交互式组件
+
+让我们配合目录展示几个内置组件，看看它是如何与其他 UI 板块完美融合的。
+
+### 卡片展示
+
+这是一个包含 Next.js 和 Fumadocs 相关实用链接的卡片网格：
+
+<Cards>
+  <Card title="深入了解 Next.js" href="https://nextjs.org/docs" description="探索 Next.js 的功能特性和 API 细节。" />
+  <Card title="深入了解 Fumadocs" href="https://fumadocs.dev" description="查阅 Fumadocs 的官方技术文档。" />
+</Cards>
+
+### 代码块高亮显示
+
+下面是代码块在我们的排版框架中优雅的高亮呈现：
+
+```javascript
+// 一个用于打印当前布局状态的辅助函数
+function checkTOCStyle() {
+  const tocStyle = 'clerk';
+  console.log(`TOC Style 已经成功配置为: ${tocStyle}`);
+  return true;
+}
+checkTOCStyle();
+```
+
+---
+
+## 总结
+
+到这里，我们的 Clerk 风格目录测试页面的旅程就结束了。试着在页面上上下滚动，观察右侧的目录导航是如何实时、智能地跟踪并高亮您当前阅读位置的吧！
