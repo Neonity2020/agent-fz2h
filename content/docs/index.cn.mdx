@@ -1,13 +1,42 @@
 ---
-title: 你好，世界
-description: 您的第一篇文档
+title: Agent Harness Engineering
+description: 一本关于设计、运行和改进智能体 Harness 的中英文对照工程手册。
 ---
 
-欢迎来到文档中心！您可以在 `/content/docs` 中开始编写文档。
+Agent Harness Engineering 是一套工程实践：围绕 AI 智能体构建运行时、工具、
+协议、评估和反馈回路，让智能体能够可靠地完成真实工作。
 
-## 下一步是什么？
+这本手册会以中英文对照的方式逐步展开。每一章都尽量保持工程化：要构建什么、
+为什么重要、会怎样失败，以及如何验证它真的变好了。
+
+## 从这里开始
 
 <Cards>
-  <Card title="了解更多关于 Next.js 的信息" href="https://nextjs.org/docs" />
-  <Card title="了解更多关于 Fumadocs 的信息" href="https://fumadocs.dev" />
+  <Card
+    title="什么是 Agent Harness？"
+    description="定义模型、运行时、工具、记忆和人类控制之间的边界。"
+    href="/cn/docs/agent-harness-engineering"
+  />
+  <Card
+    title="从 0 到 1 构建 Coding Agent"
+    description="构建一个具备计划、工作区工具、编辑、测试和审查能力的本地编码智能体。"
+    href="/cn/docs/coding-agent-zero-to-one"
+  />
 </Cards>
+
+## 工作定义
+
+Agent Harness 是模型之外的系统，它把意图转化为受控行动。它为智能体提供上下文、
+工具、状态、策略、可观测性，以及在第一次尝试失败时恢复的方式。
+
+好的 Harness 会增强智能体能力，同时避免让系统变得神秘。它让决策可见、风险受限、
+轨迹可追踪，并给工程师留下清晰的改进入口。
+
+## 路线图
+
+- 基础：Harness 边界、控制回路和运行假设。
+- 教程：从空项目开始，构建一个真正可用的本地开发助手。
+- 上下文：工作区状态、检索、任务记忆和提示词契约。
+- 工具：工具 Schema、权限、沙箱和失败处理。
+- 评估：黄金任务、仿真、轨迹审查和回归门禁。
+- 运行：可观测性、事故响应、成本控制和发布纪律。
