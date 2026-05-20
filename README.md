@@ -1,45 +1,86 @@
-# agent-fz2h
+# Agent Harness Engineering
 
-This is a Next.js application generated with
-[Create Fumadocs](https://github.com/fuma-nama/fumadocs).
+This repository is a small monorepo for the Agent Harness Engineering handbook
+and the tutorial coding-agent implementation.
 
-Run development server:
+## Workspaces
+
+| Workspace | Path | Purpose |
+| --- | --- | --- |
+| Docs app | `apps/docs` | Next.js + Fumadocs handbook and landing page |
+| Coding Agent | `packages/coding-agent` | Local TypeScript/Bun agent harness from the tutorial |
+
+The root package only coordinates workspace scripts and shared install state.
+
+## Install
 
 ```bash
-npm run dev
-# or
-pnpm dev
-# or
-yarn dev
+bun install
+```
+
+## Develop
+
+Run the documentation site:
+
+```bash
+bun run dev
 ```
 
 Open http://localhost:3000 with your browser to see the result.
 
-## Explore
+Run the coding-agent CLI:
+
+```bash
+bun run agent "inspect this project"
+```
+
+## Check
+
+Run all repo checks:
+
+```bash
+bun run check
+```
+
+Or run them individually:
+
+```bash
+bun run docs:typecheck
+bun run agent:typecheck
+bun run agent:eval
+```
+
+## Docs App
 
 In the project, you can see:
 
-- `lib/source.ts`: Code for content source adapter, [`loader()`](https://fumadocs.dev/docs/headless/source-api) provides the interface to access your content.
-- `lib/layout.shared.tsx`: Shared options for layouts, optional but preferred to keep.
+- `apps/docs/lib/source.ts`: Code for content source adapter, [`loader()`](https://fumadocs.dev/docs/headless/source-api) provides the interface to access your content.
+- `apps/docs/lib/layout.shared.tsx`: Shared options for layouts, optional but preferred to keep.
 
 | Route                     | Description                                            |
 | ------------------------- | ------------------------------------------------------ |
-| `app/(home)`              | The route group for your landing page and other pages. |
-| `app/docs`                | The documentation layout and pages.                    |
-| `app/api/search/route.ts` | The Route Handler for search.                          |
+| `apps/docs/app/[lang]/(home)`       | The localized landing page route group.                |
+| `apps/docs/app/[lang]/docs`         | The localized documentation layout and pages.          |
+| `apps/docs/app/api/search/route.ts` | The Route Handler for search.                          |
 
 ### Fumadocs MDX
 
-A `source.config.ts` config file has been included, you can customise different options like frontmatter schema.
+A `apps/docs/source.config.ts` config file has been included, you can customise different options like frontmatter schema.
 
 Read the [Introduction](https://fumadocs.dev/docs/mdx) for further details.
 
-## Learn More
+## Coding Agent
 
-To learn more about Next.js and Fumadocs, take a look at the following
-resources:
+The `packages/coding-agent` workspace contains:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js
-  features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-- [Fumadocs](https://fumadocs.dev) - learn about Fumadocs
+- a typed agent trace
+- workspace-scoped tools
+- local and model policy adapters
+- verification and diff-review tools
+- an eval suite for edit/verify/review/final loops
+
+Run its evals from the root with:
+
+```bash
+bun run agent:eval
+```

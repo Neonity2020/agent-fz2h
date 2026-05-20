@@ -1,5 +1,5 @@
 {
-  "name": "coding-agent",
+  "name": "@agent-harness/coding-agent",
   "version": "0.0.0",
   "private": true,
   "type": "module",
