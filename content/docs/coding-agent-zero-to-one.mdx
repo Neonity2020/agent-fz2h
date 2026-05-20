@@ -1,0 +1,299 @@
+---
+title: Build a Coding Agent From Zero To One
+description: A practical tutorial for building a local coding agent with Bun, tools, planning, edits, tests, and review.
+---
+
+This tutorial builds a small coding agent that can inspect a repository, make a
+plan, edit files, run checks, and explain what changed. It is intentionally
+minimal, but it contains the core harness surfaces you need before adding more
+advanced behavior.
+
+The goal is not to create a perfect autonomous engineer. The goal is to build a
+clear loop that turns a developer request into controlled repository changes.
+
+## What We Are Building
+
+The first version has five capabilities:
+
+1. Read the workspace.
+2. Plan the change.
+3. Edit files through explicit tools.
+4. Run verification commands.
+5. Return a concise engineering summary.
+
+```txt
+user request
+  -> gather context
+  -> write plan
+  -> call tools
+  -> observe results
+  -> verify
+  -> final answer
+```
+
+This is already a harness. The model is only one part of it; the useful product
+is the loop around the model.
+
+## Step 1: Create The Project
+
+Start with a TypeScript project powered by Bun.
+
+```bash
+mkdir coding-agent
+cd coding-agent
+bun init -y
+bun add ai zod
+bun add -d typescript @types/bun
+```
+
+Create a simple script entry:
+
+```json title="package.json"
+{
+  "scripts": {
+    "agent": "bun run src/agent.ts",
+    "typecheck": "tsc --noEmit"
+  }
+}
+```
+
+The agent will run locally first. Keep deployment, authentication, billing, and
+multi-user state out of the first pass.
+
+## Step 2: Define The Harness Contract
+
+Before writing tools, define what the harness promises to control.
+
+```ts title="src/types.ts"
+export type AgentStep =
+  | { type: 'thought'; text: string }
+  | { type: 'tool-call'; tool: string; input: unknown }
+  | { type: 'tool-result'; tool: string; output: string }
+  | { type: 'final'; text: string };
+
+export type AgentContext = {
+  cwd: string;
+  request: string;
+  maxSteps: number;
+};
+```
+
+This trace type is small, but it gives every important event a shape. Later you
+can persist it, display it in a UI, or replay it in tests.
+
+## Step 3: Add Workspace Tools
+
+A coding agent should not receive unlimited shell access on day one. Give it a
+small set of tools with clear boundaries.
+
+```ts title="src/tools.ts"
+import { z } from 'zod';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+
+export type ToolResult = {
+  ok: boolean;
+  output: string;
+};
+
+function insideWorkspace(cwd: string, path: string) {
+  const fullPath = resolve(cwd, path);
+  if (!fullPath.startsWith(resolve(cwd))) {
+    throw new Error('Path escapes workspace');
+  }
+  return fullPath;
+}
+
+export const tools = {
+  listFiles: {
+    schema: z.object({ dir: z.string().default('.') }),
+    async run(cwd: string, input: unknown): Promise<ToolResult> {
+      const { dir } = this.schema.parse(input);
+      const files = await readdir(insideWorkspace(cwd, dir));
+      return { ok: true, output: files.join('\n') };
+    },
+  },
+
+  readFile: {
+    schema: z.object({ path: z.string() }),
+    async run(cwd: string, input: unknown): Promise<ToolResult> {
+      const { path } = this.schema.parse(input);
+      const text = await readFile(insideWorkspace(cwd, path), 'utf8');
+      return { ok: true, output: text };
+    },
+  },
+
+  writeFile: {
+    schema: z.object({ path: z.string(), content: z.string() }),
+    async run(cwd: string, input: unknown): Promise<ToolResult> {
+      const { path, content } = this.schema.parse(input);
+      await writeFile(join(cwd, path), content);
+      return { ok: true, output: `Wrote ${path}` };
+    },
+  },
+};
+```
+
+The important part is not the amount of code. The important part is that every
+action has a schema, a workspace boundary, and a visible result.
+
+## Step 4: Add A Planning Prompt
+
+The first prompt should make the agent conservative and inspect-first.
+
+```ts title="src/prompt.ts"
+export function systemPrompt() {
+  return `
+You are a local coding agent.
+
+Rules:
+- Inspect the workspace before editing.
+- Make a short plan before the first write.
+- Prefer small, focused changes.
+- Run verification after editing when a relevant command exists.
+- In the final answer, list changed files and verification results.
+`;
+}
+```
+
+This is a behavioral contract. It will not solve every failure, but it gives the
+harness something to evaluate against.
+
+## Step 5: Build The Agent Loop
+
+The loop alternates between model decisions and tool observations. In a real
+implementation, you would connect this to your model provider of choice. The
+structure should look like this:
+
+```ts title="src/agent.ts"
+import { tools } from './tools';
+import { systemPrompt } from './prompt';
+import type { AgentContext, AgentStep } from './types';
+
+async function runAgent(context: AgentContext): Promise<AgentStep[]> {
+  const trace: AgentStep[] = [];
+
+  trace.push({
+    type: 'thought',
+    text: `System prompt loaded: ${systemPrompt().trim().slice(0, 80)}...`,
+  });
+
+  trace.push({
+    type: 'tool-call',
+    tool: 'listFiles',
+    input: { dir: '.' },
+  });
+
+  const result = await tools.listFiles.run(context.cwd, { dir: '.' });
+  trace.push({
+    type: 'tool-result',
+    tool: 'listFiles',
+    output: result.output,
+  });
+
+  trace.push({
+    type: 'final',
+    text: 'First harness loop works. Next step: replace the scripted decision with model tool calling.',
+  });
+
+  return trace;
+}
+
+const request = process.argv.slice(2).join(' ');
+const trace = await runAgent({
+  cwd: process.cwd(),
+  request,
+  maxSteps: 20,
+});
+
+console.log(JSON.stringify(trace, null, 2));
+```
+
+Run it:
+
+```bash
+bun run agent "add a health check endpoint"
+```
+
+This first version is deliberately scripted. That is useful: it lets you verify
+tool permissions, trace shape, workspace resolution, and runtime behavior before
+you add model variability.
+
+## Step 6: Replace Scripted Decisions With Tool Calling
+
+Once the harness loop works, connect the model. The model should return one of
+two things on each step:
+
+- A tool call with validated input.
+- A final answer when the task is complete.
+
+Keep these guardrails:
+
+- Cap the number of steps.
+- Require tool schemas to validate before execution.
+- Record every tool call and result.
+- Stop on repeated identical failures.
+- Ask the user before dangerous commands or broad edits.
+
+The agent should never be allowed to silently mutate the repository without a
+trace.
+
+## Step 7: Add Verification
+
+Teach the harness how to discover and run project checks.
+
+```txt
+preferred order:
+  bun test
+  bun run typecheck
+  bun run lint
+  bun run build
+```
+
+Verification is a tool, not an afterthought. Its output should be fed back into
+the loop so the agent can fix simple failures and report unresolved ones.
+
+## Step 8: Add Review Mode
+
+Before finalizing, ask the agent to review its own patch:
+
+- What files changed?
+- What behavior changed?
+- What tests or checks ran?
+- What risks remain?
+- Is there any unrelated change that should be left alone?
+
+This review step makes the final answer more useful and catches a surprising
+number of sloppy edits.
+
+## Step 9: Evaluate With Golden Tasks
+
+Create a small folder of tasks the agent should solve repeatedly.
+
+```txt
+evals/
+  add-cli-flag.md
+  fix-type-error.md
+  update-docs-page.md
+  preserve-user-change.md
+```
+
+Each task should define:
+
+- Starting repository state.
+- User request.
+- Expected changed files.
+- Verification command.
+- Failure cases to watch for.
+
+Now you can improve prompts, tools, and policies without guessing.
+
+## The Minimum Useful Coding Agent
+
+A useful v1 coding agent is not the one that can edit the most files. It is the
+one that can make a small change, explain the change, verify the result, and
+avoid touching unrelated work.
+
+That is the first milestone. After that, you can add richer code search,
+patch-based editing, sandboxed command execution, persistent memory, PR review,
+CI integration, and multi-agent delegation.

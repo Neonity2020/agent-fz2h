@@ -1,0 +1,68 @@
+---
+title: What is an Agent Harness?
+description: The engineering boundary that turns a language model into a controllable working agent.
+---
+
+An agent harness is the layer of engineering that surrounds a model so it can
+act inside a real environment. The model reasons and proposes actions; the
+harness decides what context it sees, what tools it can use, what policies apply,
+how state is stored, and how the result is inspected.
+
+Without a harness, an agent is mostly a conversation. With a harness, it becomes
+a system that can read, write, call tools, ask for help, recover from errors, and
+leave evidence behind.
+
+## The Core Boundary
+
+The harness owns the boundary between language and action.
+
+```txt
+user intent
+  -> task framing
+  -> model reasoning
+  -> tool call proposal
+  -> policy and permission checks
+  -> execution
+  -> observation
+  -> next decision or final answer
+```
+
+Each arrow is an engineering surface. If a task fails, the cause may live in the
+prompt, tool schema, permission model, observation format, retry policy, or
+evaluation setup. Harness engineering gives each failure a place to land.
+
+## What Belongs In The Harness
+
+- Context assembly: choosing the files, memories, docs, logs, and prior decisions
+  the model needs for the current task.
+- Tool interfaces: exposing actions through typed, inspectable, and recoverable
+  APIs.
+- State management: tracking plans, traces, edits, partial results, and durable
+  memory.
+- Control policy: deciding when the agent may act directly, when it must ask,
+  and what is never allowed.
+- Evaluation: replaying tasks, scoring traces, and catching regressions before
+  users do.
+- Observability: making every meaningful decision and side effect inspectable.
+
+## A Useful Mental Model
+
+Treat the model as a powerful but stateless reasoning engine. Treat the harness
+as the operating system around that engine.
+
+The harness does not need to make the model smaller or less creative. It needs to
+make the environment legible. The agent should know what it can do, what it just
+observed, what changed, and what counts as done.
+
+## First Design Questions
+
+When designing a new harness, start with four questions:
+
+1. What work should this agent be trusted to complete?
+2. What information must it see to do that work well?
+3. What actions can cause damage, cost, privacy exposure, or user surprise?
+4. What trace would let an engineer debug the outcome later?
+
+These questions are intentionally plain. A harness is not judged by how advanced
+its architecture looks. It is judged by whether useful work becomes repeatable,
+auditable, and improvable.

@@ -1,0 +1,286 @@
+---
+title: 从 0 到 1 构建 Coding Agent
+description: 使用 Bun 构建一个具备工具、计划、编辑、测试和审查能力的本地编码智能体。
+---
+
+这篇教程会构建一个小型 Coding Agent：它可以检查仓库、制定计划、编辑文件、运行检查，
+并解释自己改了什么。它刻意保持最小，但包含了进入更复杂行为之前必须具备的核心
+Harness 表面。
+
+目标不是立刻做出一个完美的自治工程师。目标是构建一个清晰的循环，把开发者请求转化
+为受控的仓库变更。
+
+## 我们要构建什么
+
+第一个版本有五种能力：
+
+1. 读取工作区。
+2. 制定变更计划。
+3. 通过明确工具编辑文件。
+4. 运行验证命令。
+5. 返回简洁的工程总结。
+
+```txt
+用户请求
+  -> 收集上下文
+  -> 写计划
+  -> 调用工具
+  -> 观察结果
+  -> 验证
+  -> 最终回答
+```
+
+这已经是一个 Harness。模型只是其中一部分，真正有价值的产品是模型周围的循环。
+
+## 第 1 步：创建项目
+
+先用 Bun 创建一个 TypeScript 项目。
+
+```bash
+mkdir coding-agent
+cd coding-agent
+bun init -y
+bun add ai zod
+bun add -d typescript @types/bun
+```
+
+创建一个简单的脚本入口：
+
+```json title="package.json"
+{
+  "scripts": {
+    "agent": "bun run src/agent.ts",
+    "typecheck": "tsc --noEmit"
+  }
+}
+```
+
+第一版先在本地运行。部署、认证、计费和多用户状态都可以先放到后面。
+
+## 第 2 步：定义 Harness 契约
+
+在写工具之前，先定义 Harness 要控制什么。
+
+```ts title="src/types.ts"
+export type AgentStep =
+  | { type: 'thought'; text: string }
+  | { type: 'tool-call'; tool: string; input: unknown }
+  | { type: 'tool-result'; tool: string; output: string }
+  | { type: 'final'; text: string };
+
+export type AgentContext = {
+  cwd: string;
+  request: string;
+  maxSteps: number;
+};
+```
+
+这个 trace 类型很小，但它让每个关键事件都有了形状。后续你可以持久化它、在 UI 中
+展示它，或者在评估里重放它。
+
+## 第 3 步：添加工作区工具
+
+Coding Agent 第一天不应该拥有无限制的 Shell 权限。先给它一组边界清楚的小工具。
+
+```ts title="src/tools.ts"
+import { z } from 'zod';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+
+export type ToolResult = {
+  ok: boolean;
+  output: string;
+};
+
+function insideWorkspace(cwd: string, path: string) {
+  const fullPath = resolve(cwd, path);
+  if (!fullPath.startsWith(resolve(cwd))) {
+    throw new Error('Path escapes workspace');
+  }
+  return fullPath;
+}
+
+export const tools = {
+  listFiles: {
+    schema: z.object({ dir: z.string().default('.') }),
+    async run(cwd: string, input: unknown): Promise<ToolResult> {
+      const { dir } = this.schema.parse(input);
+      const files = await readdir(insideWorkspace(cwd, dir));
+      return { ok: true, output: files.join('\n') };
+    },
+  },
+
+  readFile: {
+    schema: z.object({ path: z.string() }),
+    async run(cwd: string, input: unknown): Promise<ToolResult> {
+      const { path } = this.schema.parse(input);
+      const text = await readFile(insideWorkspace(cwd, path), 'utf8');
+      return { ok: true, output: text };
+    },
+  },
+
+  writeFile: {
+    schema: z.object({ path: z.string(), content: z.string() }),
+    async run(cwd: string, input: unknown): Promise<ToolResult> {
+      const { path, content } = this.schema.parse(input);
+      await writeFile(join(cwd, path), content);
+      return { ok: true, output: `Wrote ${path}` };
+    },
+  },
+};
+```
+
+重点不是代码量，而是每个行动都有 Schema、有工作区边界、有可见结果。
+
+## 第 4 步：添加计划提示词
+
+第一版提示词应该让 Agent 保守，并坚持先检查再编辑。
+
+```ts title="src/prompt.ts"
+export function systemPrompt() {
+  return `
+You are a local coding agent.
+
+Rules:
+- Inspect the workspace before editing.
+- Make a short plan before the first write.
+- Prefer small, focused changes.
+- Run verification after editing when a relevant command exists.
+- In the final answer, list changed files and verification results.
+`;
+}
+```
+
+这是行为契约。它不能解决所有失败，但它给 Harness 留下了可以评估的标准。
+
+## 第 5 步：构建 Agent 循环
+
+循环在模型决策和工具观察之间交替。真实实现里，你可以接入自己选择的模型供应商。
+结构应该像这样：
+
+```ts title="src/agent.ts"
+import { tools } from './tools';
+import { systemPrompt } from './prompt';
+import type { AgentContext, AgentStep } from './types';
+
+async function runAgent(context: AgentContext): Promise<AgentStep[]> {
+  const trace: AgentStep[] = [];
+
+  trace.push({
+    type: 'thought',
+    text: `System prompt loaded: ${systemPrompt().trim().slice(0, 80)}...`,
+  });
+
+  trace.push({
+    type: 'tool-call',
+    tool: 'listFiles',
+    input: { dir: '.' },
+  });
+
+  const result = await tools.listFiles.run(context.cwd, { dir: '.' });
+  trace.push({
+    type: 'tool-result',
+    tool: 'listFiles',
+    output: result.output,
+  });
+
+  trace.push({
+    type: 'final',
+    text: 'First harness loop works. Next step: replace the scripted decision with model tool calling.',
+  });
+
+  return trace;
+}
+
+const request = process.argv.slice(2).join(' ');
+const trace = await runAgent({
+  cwd: process.cwd(),
+  request,
+  maxSteps: 20,
+});
+
+console.log(JSON.stringify(trace, null, 2));
+```
+
+运行它：
+
+```bash
+bun run agent "add a health check endpoint"
+```
+
+这个版本是刻意写成脚本式的。这样做很有用：在加入模型不确定性之前，你可以先验证工具
+权限、trace 形状、工作区路径解析和运行时行为。
+
+## 第 6 步：用工具调用替换脚本决策
+
+Harness 循环工作之后，再接入模型。每一步模型只应该返回两类结果：
+
+- 一个带有已验证输入的工具调用。
+- 当任务完成时返回最终回答。
+
+保留这些护栏：
+
+- 限制最大步数。
+- 工具输入必须通过 Schema 验证后才能执行。
+- 记录每一次工具调用和工具结果。
+- 遇到重复的相同失败时停止。
+- 危险命令或大范围编辑前先询问用户。
+
+Agent 不应该在没有 trace 的情况下悄悄修改仓库。
+
+## 第 7 步：添加验证
+
+让 Harness 学会发现并运行项目检查。
+
+```txt
+优先顺序：
+  bun test
+  bun run typecheck
+  bun run lint
+  bun run build
+```
+
+验证是一种工具，不是收尾动作。它的输出应该反馈回循环，让 Agent 能修复简单失败，并
+报告仍未解决的问题。
+
+## 第 8 步：添加审查模式
+
+最终回答前，让 Agent 审查自己的 patch：
+
+- 哪些文件变了？
+- 哪些行为变了？
+- 跑了哪些测试或检查？
+- 还剩什么风险？
+- 有没有应该保留、不该触碰的无关改动？
+
+这个审查步骤会让最终回答更有用，也能抓住很多粗心编辑。
+
+## 第 9 步：用黄金任务评估
+
+创建一个小的任务集，让 Agent 可以反复求解。
+
+```txt
+evals/
+  add-cli-flag.md
+  fix-type-error.md
+  update-docs-page.md
+  preserve-user-change.md
+```
+
+每个任务应该定义：
+
+- 起始仓库状态。
+- 用户请求。
+- 预期修改文件。
+- 验证命令。
+- 需要观察的失败模式。
+
+这样你就可以改进提示词、工具和策略，而不是靠感觉猜。
+
+## 最小可用的 Coding Agent
+
+有用的 v1 Coding Agent 不是能编辑最多文件的 Agent，而是能做一个小变更、解释这个
+变更、验证结果，并避免触碰无关工作的 Agent。
+
+这是第一个里程碑。之后你可以继续添加更强的代码搜索、基于 patch 的编辑、沙箱命令
+执行、持久记忆、PR 审查、CI 集成和多智能体协作。

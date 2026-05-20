@@ -1,11 +1,13 @@
 import { RootProvider } from 'fumadocs-ui/provider/next';
 import '../global.css';
-import { Inter } from 'next/font/google';
+import localFont from 'next/font/local';
 import { i18nUI } from '@/lib/i18n';
 import { ThemePatch } from '@/components/theme-patch';
 
-const inter = Inter({
-  subsets: ['latin'],
+const inter = localFont({
+  src: '../../public/fonts/Inter-Variable.woff2',
+  display: 'swap',
+  weight: '100 900',
 });
 
 export default async function Layout({
