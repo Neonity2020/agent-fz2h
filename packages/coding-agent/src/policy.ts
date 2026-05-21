@@ -46,25 +46,31 @@ function isHelloScriptTask(request: string) {
   return request.toLowerCase().includes('hello script');
 }
 
-function addHelloScript(packageJson: string) {
+function helloScriptReplacement(packageJson: string) {
   const parsed = JSON.parse(packageJson) as {
     scripts?: Record<string, string>;
     [key: string]: unknown;
   };
 
   packageJsonSchema.parse(parsed);
+  const scripts = parsed.scripts ?? {};
+  const entries = Object.entries(scripts);
 
-  return `${JSON.stringify(
-    {
-      ...parsed,
-      scripts: {
-        ...(parsed.scripts ?? {}),
-        hello: 'node -e "console.log(\'hello from coding-agent\')"',
-      },
-    },
-    null,
-    2,
-  )}\n`;
+  if (entries.length === 0) {
+    return {
+      oldText: '  "scripts": {}',
+      newText:
+        '  "scripts": {\n    "hello": "node -e \\"console.log(\'hello from coding-agent\')\\""\n  }',
+    };
+  }
+
+  const [lastName, lastValue] = entries[entries.length - 1];
+  const oldText = `    "${lastName}": ${JSON.stringify(lastValue)}`;
+
+  return {
+    oldText,
+    newText: `${oldText},\n    "hello": "node -e \\"console.log('hello from coding-agent')\\""`,
+  };
 }
 
 export class LocalPolicy implements AgentPolicy {
@@ -106,14 +112,18 @@ export class LocalPolicy implements AgentPolicy {
       isHelloScriptTask(context.request) &&
       packageResult?.ok &&
       packageResult.output &&
-      !hasToolCall(trace, 'writeFile')
+      !hasToolCall(trace, 'writeFile') &&
+      !hasToolCall(trace, 'replaceText')
     ) {
+      const replacement = helloScriptReplacement(packageResult.output);
+
       return {
         type: 'tool-call',
-        tool: 'writeFile',
+        tool: 'replaceText',
         input: {
           path: 'package.json',
-          content: addHelloScript(packageResult.output),
+          oldText: replacement.oldText,
+          newText: replacement.newText,
         },
       };
     }

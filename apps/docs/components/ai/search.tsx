@@ -254,6 +254,13 @@ const roleName: Record<string, string> = {
   assistant: 'fumadocs',
 };
 
+function extractSources(output: unknown): Array<{ url: string; title: string }> {
+  if (!output || !Array.isArray(output)) return [];
+  return output
+    .filter((item): item is { url: string; title: string } => typeof item?.url === 'string')
+    .map(({ url, title }) => ({ url, title: title ?? url }));
+}
+
 function Message({ message, ...props }: { message: ChatUIMessage } & ComponentProps<'div'>) {
   let markdown = '';
   const searchCalls: UIToolInvocation<SearchTool>[] = [];
@@ -288,16 +295,33 @@ function Message({ message, ...props }: { message: ChatUIMessage } & ComponentPr
       </div>
 
       {searchCalls.map((call) => {
+        const sources = call.output ? extractSources(call.output) : [];
         return (
           <div
             key={call.toolCallId}
-            className="flex flex-row gap-2 items-center mt-3 rounded-lg border bg-fd-secondary text-fd-muted-foreground text-xs p-2"
+            className="mt-3 rounded-lg border bg-fd-secondary text-fd-muted-foreground text-xs p-2"
           >
-            <SearchIcon className="size-4" />
-            {call.state === 'output-error' || call.state === 'output-denied' ? (
-              <p className="text-fd-error">{call.errorText ?? 'Failed to search'}</p>
-            ) : (
-              <p>{!call.output ? 'Searching…' : `${call.output.length} search results`}</p>
+            <div className="flex flex-row gap-2 items-center">
+              <SearchIcon className="size-4 shrink-0" />
+              {call.state === 'output-error' || call.state === 'output-denied' ? (
+                <p className="text-fd-error">{call.errorText ?? 'Failed to search'}</p>
+              ) : (
+                <p>{!call.output ? 'Searching…' : `${sources.length} search results`}</p>
+              )}
+            </div>
+            {sources.length > 0 && (
+              <div className="mt-1.5 ml-6 flex flex-col gap-0.5">
+                {sources.map((s) => (
+                  <a
+                    key={s.url}
+                    href={s.url}
+                    className="text-fd-primary hover:underline truncate"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {s.title}
+                  </a>
+                ))}
+              </div>
             )}
           </div>
         );

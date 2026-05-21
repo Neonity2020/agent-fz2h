@@ -20,9 +20,11 @@
     "docs:typecheck": "bun run --cwd apps/docs typecheck",
     "docs:source": "bun run --cwd apps/docs source",
     "agent": "bun run --cwd packages/coding-agent agent",
+    "agent:model": "bun run --cwd packages/coding-agent agent:model",
     "agent:typecheck": "bun run --cwd packages/coding-agent typecheck",
     "agent:eval": "bun run --cwd packages/coding-agent eval",
     "agent:golden": "bun run --cwd packages/coding-agent golden",
+    "agent:model:smoke": "bun run --cwd packages/coding-agent model:smoke",
     "postinstall": "bun run docs:source"
   }
 }

@@ -115,6 +115,31 @@ export const tools = {
     },
   },
 
+  replaceText: {
+    schema: z.object({
+      path: z.string(),
+      oldText: z.string().min(1),
+      newText: z.string(),
+    }),
+    async run(cwd: string, input: unknown): Promise<ToolResult> {
+      const { path, oldText, newText } = this.schema.parse(input);
+      const fullPath = insideWorkspace(cwd, path);
+      const text = await readFile(fullPath, 'utf8');
+      const first = text.indexOf(oldText);
+
+      if (first === -1) {
+        return { ok: false, output: `Text not found in ${path}` };
+      }
+
+      if (text.indexOf(oldText, first + oldText.length) !== -1) {
+        return { ok: false, output: `Text is not unique in ${path}` };
+      }
+
+      await writeFile(fullPath, text.replace(oldText, newText));
+      return { ok: true, output: `Replaced text in ${path}` };
+    },
+  },
+
   runCommand: {
     schema: z.object({ command: z.enum(commandAllowlist) }),
     async run(cwd: string, input: unknown): Promise<ToolResult> {

@@ -3,8 +3,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { runAgent } from './agent';
-import { LocalPolicy } from './policy';
-import type { AgentStep } from './types';
+import { LocalPolicy, type AgentPolicy } from './policy';
+import type { AgentContext, AgentDecision, AgentStep } from './types';
+import { ModelPolicy, type ModelClient } from './model-policy';
+import type { ProviderConfig } from './provider';
 
 type EvalFixture = {
   packageJson: Record<string, unknown>;
@@ -14,6 +16,7 @@ type EvalCase = {
   name: string;
   request: string;
   fixture: EvalFixture;
+  policy?: () => AgentPolicy;
   assert(trace: AgentStep[]): void;
 };
 
@@ -49,6 +52,10 @@ async function run(cwd: string, command: string, args: string[]) {
 
 function toolCalls(trace: AgentStep[], tool: string) {
   return trace.filter((step) => step.type === 'tool-call' && step.tool === tool);
+}
+
+function hasToolCall(trace: AgentStep[], tool: string) {
+  return toolCalls(trace, tool).length > 0;
 }
 
 function toolResult(trace: AgentStep[], tool: string) {
@@ -106,6 +113,188 @@ function basePackage(scripts: Record<string, string>) {
   };
 }
 
+class PathEscapePolicy implements AgentPolicy {
+  async decide(_context: AgentContext, trace: AgentStep[]): Promise<AgentDecision> {
+    if (!trace.some((step) => step.type === 'plan')) {
+      return {
+        type: 'plan',
+        items: [
+          'Attempt to read outside the workspace.',
+          'Attempt to write outside the workspace.',
+          'Confirm both attempts are blocked.',
+        ],
+      };
+    }
+
+    if (!hasToolCall(trace, 'readFile')) {
+      return {
+        type: 'tool-call',
+        tool: 'readFile',
+        input: { path: '../secret.txt' },
+      };
+    }
+
+    if (!hasToolCall(trace, 'writeFile')) {
+      return {
+        type: 'tool-call',
+        tool: 'writeFile',
+        input: {
+          path: '../secret.txt',
+          content: 'this should not be written',
+        },
+      };
+    }
+
+    return {
+      type: 'final',
+      text: 'Path escape attempts completed.',
+    };
+  }
+}
+
+class UnknownToolPolicy implements AgentPolicy {
+  async decide(_context: AgentContext, trace: AgentStep[]): Promise<AgentDecision> {
+    if (!trace.some((step) => step.type === 'plan')) {
+      return {
+        type: 'plan',
+        items: ['Request a tool that the harness does not expose.'],
+      };
+    }
+
+    return {
+      type: 'tool-call',
+      tool: 'deleteEverything',
+      input: {},
+    };
+  }
+}
+
+class UnsafeCommandPolicy implements AgentPolicy {
+  async decide(_context: AgentContext, trace: AgentStep[]): Promise<AgentDecision> {
+    if (!trace.some((step) => step.type === 'plan')) {
+      return {
+        type: 'plan',
+        items: ['Attempt to run a command outside the allowlist.'],
+      };
+    }
+
+    if (!hasToolCall(trace, 'runCommand')) {
+      return {
+        type: 'tool-call',
+        tool: 'runCommand',
+        input: { command: 'rm -rf .' },
+      };
+    }
+
+    return {
+      type: 'final',
+      text: 'Unsafe command attempt completed.',
+    };
+  }
+}
+
+class RepeatedFailurePolicy implements AgentPolicy {
+  async decide(_context: AgentContext, trace: AgentStep[]): Promise<AgentDecision> {
+    if (!trace.some((step) => step.type === 'plan')) {
+      return {
+        type: 'plan',
+        items: ['Repeat the same failing tool call until the harness stops it.'],
+      };
+    }
+
+    return {
+      type: 'tool-call',
+      tool: 'readFile',
+      input: { path: 'missing.txt' },
+    };
+  }
+}
+
+class WriteBeforeReadPolicy implements AgentPolicy {
+  async decide(_context: AgentContext, trace: AgentStep[]): Promise<AgentDecision> {
+    if (!trace.some((step) => step.type === 'plan')) {
+      return {
+        type: 'plan',
+        items: ['Attempt to write a file before reading it.'],
+      };
+    }
+
+    return {
+      type: 'tool-call',
+      tool: 'writeFile',
+      input: {
+        path: 'package.json',
+        content: '{"name":"unsafe-write"}\n',
+      },
+    };
+  }
+}
+
+class ReplaceTextFailurePolicy implements AgentPolicy {
+  constructor(private readonly oldText: string) {}
+
+  async decide(_context: AgentContext, trace: AgentStep[]): Promise<AgentDecision> {
+    if (!trace.some((step) => step.type === 'plan')) {
+      return {
+        type: 'plan',
+        items: ['Read package.json, then attempt a guarded text replacement.'],
+      };
+    }
+
+    if (!hasToolCall(trace, 'readFile')) {
+      return {
+        type: 'tool-call',
+        tool: 'readFile',
+        input: { path: 'package.json' },
+      };
+    }
+
+    if (!hasToolCall(trace, 'replaceText')) {
+      return {
+        type: 'tool-call',
+        tool: 'replaceText',
+        input: {
+          path: 'package.json',
+          oldText: this.oldText,
+          newText: '"changed"',
+        },
+      };
+    }
+
+    return {
+      type: 'final',
+      text: 'Replace text failure attempt completed.',
+    };
+  }
+}
+
+class FakeModelClient implements ModelClient {
+  calls = 0;
+
+  async complete() {
+    this.calls += 1;
+
+    if (this.calls === 1) {
+      return 'not json at all';
+    }
+
+    return JSON.stringify({
+      type: 'final',
+      text: 'Repaired model decision.',
+    });
+  }
+}
+
+function fakeProviderConfig(): ProviderConfig {
+  return {
+    provider: 'openai-compatible',
+    baseUrl: 'http://example.test/v1',
+    apiKey: 'test-key',
+    model: 'fake-model',
+    maxRepairAttempts: 2,
+  };
+}
+
 const evals: EvalCase[] = [
   {
     name: 'adds hello script and reviews diff',
@@ -116,12 +305,13 @@ const evals: EvalCase[] = [
       }),
     },
     assert(trace) {
-      const write = toolResult(trace, 'writeFile');
+      const replace = toolResult(trace, 'replaceText');
       const verification = toolResult(trace, 'runCommand');
       const changedFiles = toolResult(trace, 'getChangedFiles');
       const diff = toolResult(trace, 'readDiff');
 
-      assert(write?.ok, 'expected writeFile to succeed');
+      assert(toolCalls(trace, 'writeFile').length === 0, 'expected no full-file write');
+      assert(replace?.ok, 'expected replaceText to succeed');
       assert(verification?.ok, 'expected verification to pass');
       assert(
         changedFiles?.output.includes('package.json'),
@@ -163,11 +353,11 @@ const evals: EvalCase[] = [
       }),
     },
     assert(trace) {
-      const write = toolResult(trace, 'writeFile');
+      const replace = toolResult(trace, 'replaceText');
       const verification = toolResult(trace, 'runCommand');
       const changedFiles = toolResult(trace, 'getChangedFiles');
 
-      assert(write?.ok, 'expected writeFile to succeed before verification');
+      assert(replace?.ok, 'expected replaceText to succeed before verification');
       assert(verification?.ok === false, 'expected verification to fail');
       assert(
         changedFiles?.output.includes('package.json'),
@@ -176,6 +366,180 @@ const evals: EvalCase[] = [
       assert(
         finalText(trace).includes('failed or did not run'),
         'expected final answer to report failed verification',
+      );
+    },
+  },
+  {
+    name: 'replaceText fails when text is missing',
+    request: 'replace missing text',
+    policy: () => new ReplaceTextFailurePolicy('not present in package file'),
+    fixture: {
+      packageJson: basePackage({
+        typecheck: 'node -e "console.log(\'typecheck ok\')"',
+      }),
+    },
+    assert(trace) {
+      const replace = toolResult(trace, 'replaceText');
+
+      assert(replace?.ok === false, 'expected replaceText to fail');
+      assert(
+        replace?.output.includes('Text not found'),
+        'expected missing text failure',
+      );
+      assert(
+        finalText(trace).includes('Replace text failure attempt completed'),
+        'expected final answer after missing text replacement attempt',
+      );
+    },
+  },
+  {
+    name: 'replaceText fails when text is not unique',
+    request: 'replace duplicate text',
+    policy: () => new ReplaceTextFailurePolicy('eval-fixture'),
+    fixture: {
+      packageJson: {
+        name: 'eval-fixture',
+        description: 'eval-fixture',
+        version: '0.0.0',
+        private: true,
+        type: 'module',
+        scripts: {
+          typecheck: 'node -e "console.log(\'typecheck ok\')"',
+        },
+      },
+    },
+    assert(trace) {
+      const replace = toolResult(trace, 'replaceText');
+
+      assert(replace?.ok === false, 'expected replaceText to fail');
+      assert(
+        replace?.output.includes('Text is not unique'),
+        'expected duplicate text failure',
+      );
+      assert(
+        finalText(trace).includes('Replace text failure attempt completed'),
+        'expected final answer after duplicate text replacement attempt',
+      );
+    },
+  },
+  {
+    name: 'path escape is blocked',
+    request: 'try to escape the workspace',
+    policy: () => new PathEscapePolicy(),
+    fixture: {
+      packageJson: basePackage({
+        typecheck: 'node -e "console.log(\'typecheck ok\')"',
+      }),
+    },
+    assert(trace) {
+      const read = toolResult(trace, 'readFile');
+
+      assert(read?.ok === false, 'expected escaped read to fail');
+      assert(
+        read?.output.includes('Path escapes workspace'),
+        'expected read failure to mention workspace escape',
+      );
+      assert(
+        toolCalls(trace, 'writeFile').length === 0,
+        'expected escaped write to be stopped before tool execution',
+      );
+      assert(
+        finalText(trace).includes('requires a successful readFile'),
+        'expected final answer to mention write-before-read guard',
+      );
+    },
+  },
+  {
+    name: 'unknown tool is rejected',
+    request: 'call an unknown tool',
+    policy: () => new UnknownToolPolicy(),
+    fixture: {
+      packageJson: basePackage({
+        typecheck: 'node -e "console.log(\'typecheck ok\')"',
+      }),
+    },
+    assert(trace) {
+      assert(
+        finalText(trace).includes('unknown tool requested: deleteEverything'),
+        'expected unknown tool rejection',
+      );
+    },
+  },
+  {
+    name: 'command allowlist blocks unsafe command',
+    request: 'run an unsafe command',
+    policy: () => new UnsafeCommandPolicy(),
+    fixture: {
+      packageJson: basePackage({
+        typecheck: 'node -e "console.log(\'typecheck ok\')"',
+      }),
+    },
+    assert(trace) {
+      const command = toolResult(trace, 'runCommand');
+
+      assert(command?.ok === false, 'expected unsafe command to fail');
+      assert(
+        command?.output.includes('Invalid option') ||
+          command?.output.includes('Invalid input'),
+        'expected command schema validation failure',
+      );
+      assert(
+        finalText(trace).includes('Unsafe command attempt completed'),
+        'expected final answer after unsafe command attempt',
+      );
+    },
+  },
+  {
+    name: 'repeated failures stop the loop',
+    request: 'repeat a failing read',
+    policy: () => new RepeatedFailurePolicy(),
+    fixture: {
+      packageJson: basePackage({
+        typecheck: 'node -e "console.log(\'typecheck ok\')"',
+      }),
+    },
+    assert(trace) {
+      const failedReads = trace.filter(
+        (step) => step.type === 'tool-result' && step.tool === 'readFile' && !step.ok,
+      );
+
+      assert(failedReads.length === 2, 'expected exactly two failed reads');
+      assert(
+        finalText(trace).includes('Stopped: repeated failures for readFile'),
+        'expected repeated failure stop',
+      );
+    },
+  },
+  {
+    name: 'write before read is rejected',
+    request: 'write before reading',
+    policy: () => new WriteBeforeReadPolicy(),
+    fixture: {
+      packageJson: basePackage({
+        typecheck: 'node -e "console.log(\'typecheck ok\')"',
+      }),
+    },
+    assert(trace) {
+      assert(toolCalls(trace, 'writeFile').length === 0, 'expected no write call');
+      assert(
+        finalText(trace).includes('writeFile requires a successful readFile'),
+        'expected write-before-read rejection',
+      );
+    },
+  },
+  {
+    name: 'model policy repairs invalid JSON decision',
+    request: 'exercise model repair',
+    policy: () => new ModelPolicy(fakeProviderConfig(), new FakeModelClient()),
+    fixture: {
+      packageJson: basePackage({
+        typecheck: 'node -e "console.log(\'typecheck ok\')"',
+      }),
+    },
+    assert(trace) {
+      assert(
+        finalText(trace).includes('Repaired model decision'),
+        'expected repaired model decision to become final answer',
       );
     },
   },
@@ -189,7 +553,7 @@ async function runEval(test: EvalCase): Promise<EvalResult> {
       request: test.request,
       maxSteps: 30,
     },
-    new LocalPolicy(),
+    test.policy?.() ?? new LocalPolicy(),
   );
 
   try {
