@@ -1,12 +1,15 @@
 # deps
 /node_modules
+**/node_modules
 
 # generated content
 .source
+**/.source
 
 # test & build
 /coverage
 /.next/
+**/.next/
 /out/
 /build
 *.tsbuildinfo
@@ -21,6 +24,9 @@ yarn-debug.log*
 yarn-error.log*
 
 # others
+.env
+.env.local
 .env*.local
 .vercel
 next-env.d.ts
+**/next-env.d.ts

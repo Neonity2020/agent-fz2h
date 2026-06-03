@@ -1,12 +1,14 @@
 {
-  "name": "coding-agent",
+  "name": "@agent-harness/coding-agent",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "agent": "bun run src/agent.ts",
+    "agent:model": "AGENT_POLICY=model bun run src/agent.ts",
     "eval": "bun run src/evals.ts",
     "golden": "bun run src/golden.ts",
+    "model:smoke": "bun run src/model-smoke.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

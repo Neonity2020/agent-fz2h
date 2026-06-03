@@ -43,6 +43,56 @@ function repeatedFailure(trace: AgentStep[], decision: AgentDecision) {
   return failures.length >= 2;
 }
 
+function pathFromInput(input: unknown) {
+  if (
+    typeof input === 'object' &&
+    input !== null &&
+    'path' in input &&
+    typeof input.path === 'string'
+  ) {
+    return input.path;
+  }
+
+  return undefined;
+}
+
+function hasSuccessfulRead(trace: AgentStep[], path: string) {
+  for (let index = 0; index < trace.length - 1; index += 1) {
+    const call = trace[index];
+    const result = trace[index + 1];
+
+    if (
+      call.type === 'tool-call' &&
+      call.tool === 'readFile' &&
+      pathFromInput(call.input) === path &&
+      result?.type === 'tool-result' &&
+      result.tool === 'readFile' &&
+      result.ok
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function validateToolDecision(trace: AgentStep[], decision: AgentDecision) {
+  if (decision.type !== 'tool-call') return undefined;
+
+  if (decision.tool === 'writeFile' || decision.tool === 'replaceText') {
+    const path = pathFromInput(decision.input);
+    if (!path) {
+      return `Stopped: ${decision.tool} requires a string path.`;
+    }
+
+    if (!hasSuccessfulRead(trace, path)) {
+      return `Stopped: ${decision.tool} requires a successful readFile of ${path} first.`;
+    }
+  }
+
+  return undefined;
+}
+
 export async function runAgent(
   context: AgentContext,
   policy: AgentPolicy = new LocalPolicy(),
@@ -85,6 +135,12 @@ export async function runAgent(
         type: 'final',
         text: `Stopped: repeated failures for ${decision.tool}.`,
       });
+      return trace;
+    }
+
+    const guard = validateToolDecision(trace, decision);
+    if (guard) {
+      trace.push({ type: 'final', text: guard });
       return trace;
     }
 
