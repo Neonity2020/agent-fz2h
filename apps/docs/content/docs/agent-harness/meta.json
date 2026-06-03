@@ -1,0 +1,9 @@
+{
+  "title": "Agent Harness",
+  "defaultOpen": true,
+  "pages": [
+    "what-is-agent-harness",
+    "coding-agent-zero-to-one",
+    "index"
+  ]
+}

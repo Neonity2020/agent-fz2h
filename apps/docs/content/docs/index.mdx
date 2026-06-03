@@ -1,48 +1,17 @@
 ---
-title: Agent Harness Engineering
-description: A bilingual field guide for designing, operating, and improving agent harnesses.
+title: Docs
+description: Documentation home for Agent Harness Engineering.
 ---
 
-Agent Harness Engineering is the practice of building the runtime, tools,
-protocols, evaluations, and feedback loops that let AI agents do useful work
-reliably.
-
-This handbook is written in English and Chinese side by side across matching
-pages. Each chapter keeps the engineering idea practical: what to build, why it
-matters, how it fails, and how to verify it.
+This documentation collects guides about agent harnesses and coding agents.
+Start with the foundations, then move into the practical coding agent tutorial.
 
 ## Start Here
 
 <Cards>
   <Card
-    title="What is an agent harness?"
-    description="Define the boundary between the model, the runtime, tools, memory, and human control."
-    href="/docs/agent-harness-engineering"
-  />
-  <Card
-    title="Build a coding agent from zero to one"
-    description="Create a small but real coding agent with planning, workspace tools, edits, tests, and review."
-    href="/docs/coding-agent-zero-to-one"
+    title="Agent Harness Engineering"
+    description="A bilingual field guide for designing, operating, and improving agent harnesses."
+    href="/docs/agent-harness"
   />
 </Cards>
-
-## Working Definition
-
-An agent harness is the system around a model that turns intent into controlled
-action. It gives the agent context, tools, state, policy, observability, and a
-way to recover when the first attempt is wrong.
-
-Good harnesses make agents more capable without making them mysterious. They
-surface decisions, constrain risk, preserve useful traces, and give engineers a
-clear place to improve behavior.
-
-## Roadmap
-
-- Foundations: harness boundaries, control loops, and operating assumptions.
-- Tutorial: building a coding agent from a blank project to a useful local
-  developer assistant.
-- Context: workspace state, retrieval, task memory, and prompt contracts.
-- Tools: tool schemas, permissioning, sandboxing, and failure handling.
-- Evaluation: golden tasks, simulations, trace review, and regression gates.
-- Operations: observability, incident response, cost controls, and release
-  discipline.

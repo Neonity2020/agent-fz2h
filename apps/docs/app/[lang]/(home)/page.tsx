@@ -71,8 +71,8 @@ const copy = {
     docsDescription:
       'Start with the core Agent Harness definition, then build a local coding agent from zero to one.',
     docs: [
-      ['What is an Agent Harness?', '/en/docs/agent-harness-engineering'],
-      ['Coding Agent: Zero to One', '/en/docs/coding-agent-zero-to-one'],
+      ['What is an Agent Harness?', '/en/docs/agent-harness/what-is-agent-harness'],
+      ['Coding Agent: Zero to One', '/en/docs/agent-harness/coding-agent-zero-to-one'],
     ],
   },
   cn: {
@@ -133,8 +133,8 @@ const copy = {
     docsDescription:
       '先从 Agent Harness 的核心定义开始，再从 0 到 1 构建一个本地 Coding Agent。',
     docs: [
-      ['什么是 Agent Harness？', '/cn/docs/agent-harness-engineering'],
-      ['从 0 到 1 构建 Coding Agent', '/cn/docs/coding-agent-zero-to-one'],
+      ['什么是 Agent Harness？', '/cn/docs/agent-harness/what-is-agent-harness'],
+      ['从 0 到 1 构建 Coding Agent', '/cn/docs/agent-harness/coding-agent-zero-to-one'],
     ],
   },
 };
@@ -147,7 +147,7 @@ export default async function HomePage({
   const { lang } = await params;
   const content = lang === 'cn' ? copy.cn : copy.en;
   const docsHref = `/${lang}/docs`;
-  const architectureHref = `${docsHref}/agent-harness-engineering`;
+  const architectureHref = `${docsHref}/agent-harness`;
 
   return (
     <main className="min-h-screen overflow-hidden bg-fd-background text-fd-foreground">

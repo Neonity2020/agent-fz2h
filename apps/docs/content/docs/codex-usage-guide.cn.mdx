@@ -1,0 +1,376 @@
+---
+title: Codex 使用指南合集
+description: 从第一次使用到团队化工作流的 Codex 实用指南，覆盖提示词、权限、配置、AGENTS.md、CLI、IDE、审查和自动化。
+---
+
+Codex 是 OpenAI 面向软件开发的编码智能体。它可以读代码、解释代码、修改文件、
+运行命令、审查 diff，并把这些动作留在可检查的轨迹里。
+
+这份合集不是功能清单，而是一组工作方法：什么时候用 Codex、怎样给任务、怎样让它
+遵守项目规则、怎样控制权限，以及怎样把一次成功的协作变成可重复的团队流程。
+
+## 快速地图
+
+<Cards>
+  <Card
+    title="第一次使用"
+    description="选择 CLI、IDE、App 或 Cloud，并用一个清晰任务启动。"
+    href="#第一次使用"
+  />
+  <Card
+    title="写好任务提示词"
+    description="用目标、上下文、约束和完成标准减少返工。"
+    href="#写好任务提示词"
+  />
+  <Card
+    title="权限和安全"
+    description="理解 sandbox、approval、网络访问和 Full Access 的边界。"
+    href="#权限和安全"
+  />
+  <Card
+    title="团队化配置"
+    description="用 AGENTS.md、config.toml、Skills 和 MCP 固化工作流。"
+    href="#团队化配置"
+  />
+</Cards>
+
+## 第一次使用
+
+先根据工作场景选择入口，而不是先纠结所有配置。
+
+| 场景 | 推荐入口 | 原因 |
+| --- | --- | --- |
+| 想在终端里和 Codex 一起改当前仓库 | CLI | 反馈快，适合本地工程循环。 |
+| 想让 Codex 读取打开的文件、选区和编辑器上下文 | IDE Extension | 上下文更贴近正在看的代码。 |
+| 想做规划、审查、工作树对比或更长的交互任务 | Codex App | 更适合跟踪线程、diff、审批和本地项目。 |
+| 想把任务丢到远端并行执行 | Codex Cloud | 适合较长任务、独立尝试和云端环境。 |
+| 想把 Codex 放进脚本、CI 或流水线 | `codex exec` 或 GitHub Action | 非交互运行，输出适合自动化消费。 |
+
+本地 CLI 的最小启动方式：
+
+```bash
+codex
+```
+
+也可以带上第一条任务：
+
+```bash
+codex "阅读这个仓库，说明主要模块和最值得先加测试的地方"
+```
+
+如果你只想咨询，不希望 Codex 直接改文件，先切到只读：
+
+```text
+/permissions
+```
+
+然后选择 `Read Only`。
+
+## 写好任务提示词
+
+Codex 可以处理不完美的提示词，但复杂仓库里，提示词越像工程任务单，结果越稳定。
+
+一个好任务通常包含四件事：
+
+1. 目标：要修什么、做什么、交付什么。
+2. 上下文：相关文件、报错、日志、PR 评论、设计稿或已有实现。
+3. 约束：不能改什么、要遵守什么架构、是否允许加依赖。
+4. 完成标准：测试通过、行为改变、diff 可审查、文档更新等。
+
+示例：
+
+```text
+目标：修复登录页在移动端按钮溢出的问题。
+上下文：重点看 src/pages/login.tsx 和 src/components/Button.tsx。
+约束：不要引入新 UI 库，不要改认证逻辑。
+完成标准：实现后运行 npm run lint，并说明改动影响的断点。
+```
+
+任务模糊时，先要求 Codex 计划：
+
+```text
+/plan 帮我先分析这个需求，列出需要确认的问题和推荐实现路径，暂时不要改代码。
+```
+
+规划比返工便宜。对跨模块迁移、线上事故、权限变更、数据库改动和高风险 refactor，
+先让 Codex 读代码、提计划、暴露假设，再进入实现。
+
+## 权限和安全
+
+Codex 的本地行动受两层控制：
+
+- sandbox mode 决定它技术上能访问和修改什么。
+- approval policy 决定它什么时候必须停下来请求批准。
+
+常见模式：
+
+| 模式 | 适合场景 | 风险 |
+| --- | --- | --- |
+| `read-only` | 解释代码、做计划、审查现状 | 不能自主完成修改。 |
+| `workspace-write` | 大多数本地开发任务 | 能改当前工作区，应配合 Git diff 审查。 |
+| `danger-full-access` | 受控环境里的高信任自动化 | 取消关键边界，只应谨慎使用。 |
+
+推荐默认值是让 Codex 在工作区内自动行动，并在越界时请求批准：
+
+```bash
+codex --sandbox workspace-write --ask-for-approval on-request
+```
+
+网络访问默认应保持收紧。安装依赖、访问外部 API、抓取最新资料或调用远端服务时，让
+Codex 说明原因并请求批准。不要为了省一次确认就长期打开 Full Access。
+
+每次接受结果前，至少做三件事：
+
+1. 看 diff。
+2. 看 Codex 是否运行了相关验证。
+3. 确认它没有扩大任务范围。
+
+## 团队化配置
+
+一次提示词能解决一次任务。长期稳定的 Codex 工作流需要把规则写进可复用的地方。
+
+### `AGENTS.md`
+
+`AGENTS.md` 是 Codex 的项目说明书。它适合放每次进仓库都应该遵守的规则：
+
+- 仓库结构和关键目录。
+- 安装、构建、测试、lint 命令。
+- 代码风格、架构约束和 PR 期望。
+- 禁止事项，比如不要改生成文件、不要跳过某些测试。
+- 完成标准，比如必须说明验证结果。
+
+可以让 CLI 生成初稿：
+
+```text
+/init
+```
+
+一个实用的 `AGENTS.md` 应该短、准、可执行：
+
+```md
+# AGENTS.md
+
+## Repository expectations
+
+- Use `pnpm` for package commands.
+- Run `pnpm test` after changing application logic.
+- Do not edit generated files under `src/generated`.
+- Final responses must include changed files and verification results.
+```
+
+如果 Codex 一再犯同一个错误，把规则加进最近的 `AGENTS.md`，而不是在每次提示词里
+重复提醒。目录越近，规则越具体。
+
+### `config.toml`
+
+`config.toml` 用来保存 Codex 的默认行为。个人配置通常在：
+
+```text
+~/.codex/config.toml
+```
+
+项目配置可以放在：
+
+```text
+.codex/config.toml
+```
+
+常见设置：
+
+```toml
+model = "gpt-5.5"
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+model_reasoning_effort = "high"
+web_search = "cached"
+```
+
+优先级从高到低大致是：CLI 临时参数、项目 `.codex/config.toml`、profile、用户
+`~/.codex/config.toml`、系统配置、内置默认值。项目配置只会在你信任该项目后加载。
+
+### Skills 和 MCP
+
+当一段流程反复出现，适合做成 Skill。比如发布检查、PR 准备、设计稿转前端、日志
+排障、文档更新。Skill 可以包含说明、脚本、参考资料和资产，让 Codex 在需要时加载。
+
+当 Codex 需要访问仓库以外的系统，适合接 MCP。比如 GitHub、Figma、Linear、Sentry、
+浏览器、内部文档或 OpenAI Docs。MCP 负责给 Codex 暴露工具和上下文，Skill 负责定义
+什么时候、怎样使用这些工具。
+
+## CLI 常用工作流
+
+交互式开发：
+
+```bash
+codex
+```
+
+单次问答：
+
+```bash
+codex "解释这个服务的启动流程"
+```
+
+指定模型：
+
+```bash
+codex --model gpt-5.5
+```
+
+附带图片：
+
+```bash
+codex -i screenshot.png "解释这个报错界面可能来自哪里"
+```
+
+审查当前工作树：
+
+```text
+/review
+```
+
+查看当前会话状态：
+
+```text
+/status
+```
+
+查看 diff：
+
+```text
+/diff
+```
+
+压缩长对话上下文：
+
+```text
+/compact
+```
+
+恢复旧会话：
+
+```bash
+codex resume
+codex resume --last
+```
+
+非交互自动化：
+
+```bash
+codex exec "总结最近 10 个 commit，生成发布说明草稿"
+```
+
+需要脚本消费输出时，用 JSON Lines：
+
+```bash
+codex exec --json "检查这个仓库的高风险区域" | jq
+```
+
+## IDE 使用方式
+
+在 VS Code、Cursor、Windsurf 等兼容编辑器中，Codex 可以利用打开的文件、选区和编辑器
+上下文。适合这些任务：
+
+- 解释当前文件或选中代码。
+- 根据一个组件补另一个组件。
+- 处理 TODO 注释。
+- 在编辑器里看 Codex 的修改和审查结果。
+
+提示词可以直接引用文件：
+
+```text
+参考 @src/components/Button.tsx，给 @src/pages/login.tsx 的提交按钮补齐 loading 状态。
+```
+
+复杂任务仍然建议先计划，再改代码。需要只看不改时，切到 Chat 或只读权限；需要真实
+落地修改时，再切回 Agent 模式。
+
+## 审查和自动化
+
+Codex 不应该只负责“写代码”。更可靠的用法是让它闭环：
+
+1. 阅读上下文。
+2. 制定计划。
+3. 实现变更。
+4. 运行验证。
+5. 审查 diff。
+6. 汇报改动和剩余风险。
+
+本地可以用 `/review` 做 PR 前检查。团队可以把审查规则写进 `AGENTS.md` 或专门的
+`code_review.md`，让 Codex 每次按照同一套标准看 diff。
+
+CI/CD 场景优先考虑 Codex GitHub Action，而不是自己在 workflow 里手写安装和认证。
+把权限收窄到任务需要的最低范围，把 API key 放在 GitHub Secret 中，并避免把密钥暴露
+给不可信脚本、测试或依赖安装步骤。
+
+适合自动化的任务：
+
+- 失败 CI 的最小修复建议。
+- PR diff 风险审查。
+- 发布说明草稿。
+- 迁移影响面扫描。
+- 定期检查文档或配置漂移。
+
+不适合无监督自动化的任务：
+
+- 删除大量文件。
+- 修改生产凭据或权限。
+- 高风险数据库迁移。
+- 对外部系统执行不可逆操作。
+
+## 排障清单
+
+遇到结果不对，先查环境，再查模型。
+
+| 问题 | 先检查 |
+| --- | --- |
+| Codex 没看到正确文件 | 当前目录、Git root、是否需要 `@mention` 文件。 |
+| Codex 没加载项目规则 | `AGENTS.md` 是否为空、路径是否正确、是否需要重启会话。 |
+| 它不能改文件 | 当前权限是否是 `read-only`，workspace 是否包含目标目录。 |
+| 命令失败 | 依赖是否安装、工作树是否在正确分支、命令是否需要网络或额外权限。 |
+| App 和 CLI 行为不一致 | 两边的 Codex 版本、配置层、实验功能是否一致。 |
+| diff 里出现 Codex 没改的文件 | Git 工作树本来已有改动，先看 staged/unstaged 状态。 |
+
+实用诊断命令：
+
+```bash
+codex --version
+git status
+```
+
+CLI 会话内：
+
+```text
+/status
+/debug-config
+/permissions
+```
+
+如果线程变得混乱，启动一个新线程，给它更小的任务和更明确的完成标准。长对话里可以先
+用 `/compact` 压缩上下文，再继续。
+
+## 推荐默认工作法
+
+个人使用：
+
+1. 用 `workspace-write` 和 `on-request` 作为默认权限。
+2. 给每个任务写清目标、上下文、约束和完成标准。
+3. 高风险任务先 `/plan`。
+4. 接受结果前看 `/diff` 和验证结果。
+5. 把重复提醒沉淀到 `~/.codex/AGENTS.md`。
+
+团队使用：
+
+1. 在仓库根目录维护简短的 `AGENTS.md`。
+2. 把测试、lint、review 标准写清楚。
+3. 为重复流程创建 Skill。
+4. 用 MCP 连接 GitHub、设计工具、文档和监控系统。
+5. 用 GitHub Action 或 `codex exec` 自动化低风险、可审查的任务。
+
+基线原则很简单：让 Codex 有足够上下文完成任务，同时让权限、验证和审查保持可见。
+
+## 来源说明
+
+本文根据 OpenAI Codex manual 的官方说明整理，覆盖 CLI、IDE、App、Cloud、
+sandbox、approval、`AGENTS.md`、`config.toml`、Skills、MCP、`codex exec` 和
+GitHub Action 等主题。内容整理时间为 2026-06-03。
